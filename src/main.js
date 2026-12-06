@@ -1,10 +1,23 @@
 // moTway8: Mindful Motivation
 // Pair programming with Tauri & Rust
 
+import { shareQuoteCard } from './share-card.js';
+import { AmbientSoundEngine } from './soundscapes.js';
+import { GuidedBreathingSession } from './breathing.js';
+
 // Hardcoded static fallback dataset (in case Tauri IPC is delayed or running in web preview)
 let MOODS_DATA = null;
 let currentMoodId = null;
 let lastQuoteIndex = -1;
+let isSpeakingAloud = false;
+let speechPollTimer = null;
+
+// Favorites state (stores ONLY bookmarked quote & author — never tracks mood selection)
+let favoriteQuotes = [];
+
+// Ambient offline soundscape engine & 60s guided breathing controller
+let soundEngine = null;
+let breathingSession = null;
 
 // Default 4 daily reminder slots (Morning, Afternoon, Evening, Before Night)
 const DEFAULT_REMINDERS = [
@@ -52,7 +65,7 @@ let draftReminderSlots = [];
 let browserReminderTimer = null;
 let lastTriggeredMinuteKey = '';
 
-// Helper to check if Tauri invoke is available
+// Platform bridge helpers
 function getTauriInvoke() {
   if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
     return window.__TAURI__.core.invoke;
@@ -63,7 +76,6 @@ function getTauriInvoke() {
   return null;
 }
 
-// Helper to check if Android native ReminderBridge is attached
 function getAndroidReminderBridge() {
   if (window.MoTwayReminders && typeof window.MoTwayReminders.getRemindersJson === 'function') {
     return window.MoTwayReminders;
@@ -71,31 +83,77 @@ function getAndroidReminderBridge() {
   return null;
 }
 
+function getAndroidNativeBridge() {
+  if (window.MoTwayNative) {
+    return window.MoTwayNative;
+  }
+  return null;
+}
+
 // 1. Initialize application
 async function initApp() {
   try {
-    // Load bundled static quotes dataset (contains all 10 moods, 205+ quotes each)
     const resp = await fetch('/quotes.json');
     if (resp.ok) {
       MOODS_DATA = await resp.json();
     }
   } catch (err) {
-    console.warn("Could not load /quotes.json directly, relying on Tauri backend", err);
+    console.warn('Could not load /quotes.json directly, relying on Tauri backend', err);
   }
 
-  // Setup DOM elements & dialog light-dismiss fallback
   setupUI();
   await renderMoodBubbles();
-  await loadReminderSettings();
+  await Promise.all([loadReminderSettings(), loadFavoriteQuotes()]);
+  soundEngine.syncFromPlatform();
   startWebFallbackTicker();
+}
+
+// Helper to wire light-dismiss fallback & returnValue reset on all <dialog closedby="any">
+function setupAccessibleDialogs() {
+  const dialogs = document.querySelectorAll('dialog[closedby="any"]');
+  dialogs.forEach((dialog) => {
+    dialog.addEventListener('close', () => {
+      dialog.returnValue = '';
+    });
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      dialog.addEventListener('click', (event) => {
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const inside = (
+          rect.top <= event.clientY &&
+          event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.left + rect.width
+        );
+        if (!inside) {
+          dialog.close();
+        }
+      });
+    }
+  });
 }
 
 // 2. Setup event listeners and UI controls
 function setupUI() {
+  setupAccessibleDialogs();
+
   const btnBack = document.getElementById('btn-back');
   const btnChangeMood = document.getElementById('btn-change-mood');
   const btnNewQuote = document.getElementById('btn-new-quote');
   const btnCopyQuote = document.getElementById('btn-copy-quote');
+  const btnShareQuote = document.getElementById('btn-share-quote');
+
+  const btnListenQuote = document.getElementById('btn-listen-quote');
+  const btnSoundscape = document.getElementById('btn-soundscape');
+  const btnFavoriteQuote = document.getElementById('btn-favorite-quote');
+
+  const btnOpenFavorites = document.getElementById('btn-open-favorites');
+  const favoritesDialog = document.getElementById('favorites-dialog');
+
+  const btnOpenBreathing = document.getElementById('btn-open-breathing');
+  const breathingDialog = document.getElementById('breathing-dialog');
+  const btnBreathingToggle = document.getElementById('btn-breathing-toggle');
 
   const btnOpenReminders = document.getElementById('btn-open-reminders');
   const reminderDialog = document.getElementById('reminder-dialog');
@@ -103,62 +161,176 @@ function setupUI() {
   const btnSaveReminders = document.getElementById('btn-save-reminders');
   const btnTestReminder = document.getElementById('btn-test-reminder');
 
-  // Go back to mood bubbles screen
+  // Navigation
   btnBack.addEventListener('click', showMoodsScreen);
   btnChangeMood.addEventListener('click', showMoodsScreen);
 
-  // New random quote for current mood
+  // Another Spark
   btnNewQuote.addEventListener('click', () => {
     if (currentMoodId) {
+      stopQuoteSpeech();
       displayRandomQuote(currentMoodId, true);
     }
   });
 
-  // Copy quote to clipboard
+  // Copy & Share Image
   btnCopyQuote.addEventListener('click', copyCurrentQuote);
+  btnShareQuote.addEventListener('click', () => {
+    const quote = document.getElementById('quote-text').textContent.trim();
+    const author = document.getElementById('quote-author').textContent.trim();
+    const subtitle = document.getElementById('quote-mood-tag').textContent.trim();
+    shareQuoteCard({
+      quote,
+      author,
+      subtitle,
+      nativeBridge: getAndroidNativeBridge(),
+      onToast: showToast
+    });
+  });
 
-  // Open Daily Mood Reminders modal
+  // Listen Aloud (Offline Text-to-Speech)
+  btnListenQuote.addEventListener('click', () => {
+    const quote = document.getElementById('quote-text').textContent.trim();
+    const author = document.getElementById('quote-author').textContent.trim();
+    toggleSpeakQuote(quote, author);
+  });
+
+  // Ambient Nature Soundscape & Persistent Bottom Mini-Player
+  soundEngine = new AmbientSoundEngine({
+    getNativeBridge: getAndroidNativeBridge,
+    onChange: syncSoundPlayerUI
+  });
+
+  const btnHeaderSound = document.getElementById('btn-header-sound');
+  const btnPlayerChange = document.getElementById('btn-player-change');
+  const btnPlayerToggle = document.getElementById('btn-player-toggle');
+  const btnPlayerStop = document.getElementById('btn-player-stop');
+  const playerToolbar = document.getElementById('player-controls-toolbar');
+
+  // Roving tabindex fallback for toolbar focusgroup
+  if (playerToolbar && !('focusGroup' in HTMLElement.prototype)) {
+    const toolbarItems = Array.from(playerToolbar.querySelectorAll('button'));
+    toolbarItems.forEach((b, i) => {
+      b.tabIndex = i === 0 ? 0 : -1;
+    });
+    playerToolbar.addEventListener('focusin', ({ target }) => {
+      if (toolbarItems.includes(target)) {
+        toolbarItems.forEach((b) => {
+          b.tabIndex = b === target ? 0 : -1;
+        });
+      }
+    });
+    playerToolbar.addEventListener('keydown', (e) => {
+      const idx = toolbarItems.indexOf(document.activeElement);
+      if (idx === -1) return;
+      const rtl = getComputedStyle(playerToolbar).direction === 'rtl';
+      const steps = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 };
+      if (e.key in steps) {
+        e.preventDefault();
+        const nextIdx = (idx + steps[e.key] + toolbarItems.length) % toolbarItems.length;
+        toolbarItems[nextIdx].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        toolbarItems[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        toolbarItems[toolbarItems.length - 1].focus();
+      }
+    });
+  }
+
+  const handleStartOrCycleSound = () => {
+    const state = soundEngine.startOrCycleFromChip();
+    if (state.mode !== 'off') {
+      showToast(`${state.meta.emoji} ${state.meta.label} playing`);
+    }
+  };
+
+  btnSoundscape.addEventListener('click', handleStartOrCycleSound);
+  if (btnHeaderSound) {
+    btnHeaderSound.addEventListener('click', handleStartOrCycleSound);
+  }
+  if (btnPlayerChange) {
+    btnPlayerChange.addEventListener('click', () => {
+      const state = soundEngine.cycleNextTrack();
+      showToast(`${state.meta.emoji} Switched to ${state.meta.label}`);
+    });
+  }
+  if (btnPlayerToggle) {
+    btnPlayerToggle.addEventListener('click', () => {
+      soundEngine.togglePauseResume();
+    });
+  }
+  if (btnPlayerStop) {
+    btnPlayerStop.addEventListener('click', () => {
+      soundEngine.stop();
+      showToast('Ambient sound stopped 🌿');
+    });
+  }
+
+  // Keep bottom mini-player synced if user paused/switched/stopped from Android notification
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && soundEngine) {
+      soundEngine.syncFromPlatform();
+    }
+  });
+  window.addEventListener('focus', () => {
+    if (soundEngine) {
+      soundEngine.syncFromPlatform();
+    }
+  });
+
+  // Bookmark Favorite
+  btnFavoriteQuote.addEventListener('click', () => {
+    const quote = document.getElementById('quote-text').textContent.trim();
+    const author = document.getElementById('quote-author').textContent.trim();
+    toggleCurrentQuoteFavorite(quote, author);
+  });
+
+  // Saved Favorites Dialog
+  if (btnOpenFavorites && favoritesDialog) {
+    btnOpenFavorites.addEventListener('click', () => {
+      renderFavoritesDialogList();
+      favoritesDialog.showModal();
+    });
+  }
+
+  // 1-Minute Guided Breathing Dialog
+  breathingSession = new GuidedBreathingSession({
+    circleEl: document.getElementById('breathing-circle'),
+    phaseLabelEl: document.getElementById('breathing-phase-label'),
+    subLabelEl: document.getElementById('breathing-sub-label'),
+    timerEl: document.getElementById('breathing-timer'),
+    toggleBtnEl: btnBreathingToggle,
+    getNativeBridge: getAndroidNativeBridge
+  });
+
+  if (btnOpenBreathing && breathingDialog) {
+    btnOpenBreathing.addEventListener('click', () => {
+      breathingDialog.showModal();
+      breathingSession.startFresh();
+    });
+    breathingDialog.addEventListener('close', () => {
+      breathingSession.stop();
+    });
+  }
+  if (btnBreathingToggle) {
+    btnBreathingToggle.addEventListener('click', () => {
+      breathingSession.togglePauseResume();
+    });
+  }
+
+  // Daily Mood Reminders Dialog
   if (btnOpenReminders && reminderDialog) {
     btnOpenReminders.addEventListener('click', () => {
       draftReminderSlots = structuredClone(reminderSlots);
       renderReminderDialogSlots();
       reminderDialog.showModal();
     });
-
-    // Reset returnValue on close
-    reminderDialog.addEventListener('close', () => {
-      reminderDialog.returnValue = '';
-    });
-
-    // Light-dismiss fallback for engines without native <dialog closedby="any">
-    if (!('closedBy' in HTMLDialogElement.prototype)) {
-      reminderDialog.addEventListener('click', (event) => {
-        if (event.target !== reminderDialog) return;
-        const rect = reminderDialog.getBoundingClientRect();
-        const isDialogContent = (
-          rect.top <= event.clientY &&
-          event.clientY <= rect.top + rect.height &&
-          rect.left <= event.clientX &&
-          event.clientX <= rect.left + rect.width
-        );
-        if (!isDialogContent) {
-          reminderDialog.close();
-        }
-      });
-    }
   }
-
-  if (btnAddReminder) {
-    btnAddReminder.addEventListener('click', addCustomReminderSlot);
-  }
-
-  if (btnSaveReminders) {
-    btnSaveReminders.addEventListener('click', saveReminderSettings);
-  }
-
-  if (btnTestReminder) {
-    btnTestReminder.addEventListener('click', triggerTestReminder);
-  }
+  if (btnAddReminder) btnAddReminder.addEventListener('click', addCustomReminderSlot);
+  if (btnSaveReminders) btnSaveReminders.addEventListener('click', saveReminderSettings);
+  if (btnTestReminder) btnTestReminder.addEventListener('click', triggerTestReminder);
 }
 
 // 3. Render the top 10 mood bubbles
@@ -171,19 +343,17 @@ async function renderMoodBubbles() {
   const invoke = getTauriInvoke();
   let moodsList = [];
 
-  // Try fetching mood metadata from Rust Tauri command
   if (invoke) {
     try {
       moodsList = await invoke('get_moods');
     } catch (e) {
-      console.warn("Tauri get_moods invocation error, falling back to local dataset:", e);
+      console.warn('Tauri get_moods invocation error, falling back to local dataset:', e);
     }
   }
 
-  // Fallback to local dataset if Tauri command returned empty or was unavailable
   if (!moodsList || moodsList.length === 0) {
     if (MOODS_DATA) {
-      moodsList = Object.values(MOODS_DATA).map(item => ({
+      moodsList = Object.values(MOODS_DATA).map((item) => ({
         id: item.mood.id,
         name: item.mood.name,
         short_name: item.mood.short_name,
@@ -197,14 +367,12 @@ async function renderMoodBubbles() {
     }
   }
 
-  // Render each mood bubble
   moodsList.forEach((mood, index) => {
     const bubble = document.createElement('button');
     bubble.className = 'mood-bubble';
     bubble.type = 'button';
     bubble.setAttribute('aria-label', `Select mood: ${mood.name}`);
-    
-    // Set custom CSS properties for individual bubble aura
+
     bubble.style.setProperty('--bubble-tint', mood.bg_gradient || '#EBF5F0');
     bubble.style.setProperty('--bubble-border', `${mood.color}40`);
     bubble.style.setProperty('--bubble-accent', mood.color || '#369369');
@@ -219,7 +387,6 @@ async function renderMoodBubbles() {
       <p class="bubble-tagline">${mood.tagline}</p>
     `;
 
-    // Tap bubble to view motivation
     bubble.addEventListener('click', () => {
       onSelectMood(mood.id);
     });
@@ -233,14 +400,13 @@ async function onSelectMood(moodId) {
   // Pure in-memory session only - stateless per requirements (no storage)
   currentMoodId = moodId;
   lastQuoteIndex = -1;
+  stopQuoteSpeech();
 
-  // Retrieve mood details
   let mood = null;
   if (MOODS_DATA && MOODS_DATA[moodId]) {
     mood = MOODS_DATA[moodId].mood;
   }
 
-  // Update badge UI
   const badgeEmoji = document.getElementById('badge-emoji');
   const badgeTitle = document.getElementById('badge-title');
   const moodTag = document.getElementById('quote-mood-tag');
@@ -255,7 +421,6 @@ async function onSelectMood(moodId) {
     moodTag.textContent = 'Mindful reflection';
   }
 
-  // Transition screens
   const screenMoods = document.getElementById('screen-moods');
   const screenQuote = document.getElementById('screen-quote');
 
@@ -265,7 +430,6 @@ async function onSelectMood(moodId) {
   screenQuote.removeAttribute('hidden');
   screenQuote.classList.add('active');
 
-  // Load and show random motivational quote
   await displayRandomQuote(moodId, false);
 }
 
@@ -281,7 +445,6 @@ async function displayRandomQuote(moodId, animate = false) {
 
   let chosenQuote = null;
 
-  // 1. Try Rust Tauri IPC command
   const invoke = getTauriInvoke();
   if (invoke) {
     try {
@@ -290,16 +453,14 @@ async function displayRandomQuote(moodId, animate = false) {
         chosenQuote = result;
       }
     } catch (e) {
-      console.warn("Tauri get_random_quote invoke error, falling back:", e);
+      console.warn('Tauri get_random_quote invoke error, falling back:', e);
     }
   }
 
-  // 2. Fallback to bundled dataset if needed or for client-side non-repeating index
   if (!chosenQuote && MOODS_DATA && MOODS_DATA[moodId]) {
     const list = MOODS_DATA[moodId].quotes;
     if (list && list.length > 0) {
       let nextIdx = Math.floor(Math.random() * list.length);
-      // Avoid immediate repeat
       if (nextIdx === lastQuoteIndex && list.length > 1) {
         nextIdx = (nextIdx + 1) % list.length;
       }
@@ -308,15 +469,17 @@ async function displayRandomQuote(moodId, animate = false) {
     }
   }
 
-  // Apply quote to DOM
   setTimeout(() => {
     if (chosenQuote) {
       quoteText.textContent = chosenQuote.quote;
-      quoteAuthor.textContent = chosenQuote.author || "Timeless Wisdom";
+      quoteAuthor.textContent = chosenQuote.author || 'Timeless Wisdom';
     } else {
-      quoteText.textContent = "Peace begins the moment you choose not to allow another person or an event to control your emotions.";
-      quoteAuthor.textContent = "Pema Chödrön";
+      quoteText.textContent =
+        'Peace begins the moment you choose not to allow another person or an event to control your emotions.';
+      quoteAuthor.textContent = 'Pema Chödrön';
     }
+
+    syncFavoriteButtonState();
 
     if (animate && quoteCard) {
       quoteCard.classList.remove('flip-anim');
@@ -329,6 +492,7 @@ function showMoodsScreen() {
   // Clear selection state - app remains simple and stateless
   currentMoodId = null;
   lastQuoteIndex = -1;
+  stopQuoteSpeech();
 
   const screenMoods = document.getElementById('screen-moods');
   const screenQuote = document.getElementById('screen-quote');
@@ -341,16 +505,12 @@ function showMoodsScreen() {
 }
 
 // 7. Copy quote to clipboard & show toast
-async function copyCurrentQuote() {
-  const quoteText = document.getElementById('quote-text').textContent.trim();
-  const quoteAuthor = document.getElementById('quote-author').textContent.trim();
-  const textToCopy = `"${quoteText}"\n— ${quoteAuthor}`;
-
+async function copyTextHelper(quote, author) {
+  const textToCopy = `"${quote}"\n— ${author}`;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(textToCopy);
     } else {
-      // Fallback
       const textarea = document.createElement('textarea');
       textarea.value = textToCopy;
       textarea.style.position = 'fixed';
@@ -360,14 +520,328 @@ async function copyCurrentQuote() {
       document.execCommand('copy');
       document.body.removeChild(textarea);
     }
-    showToast("Quote copied to clipboard 🕊️");
-  } catch (err) {
-    showToast("Quote ready in your heart ✨");
+    showToast('Quote copied to clipboard 🕊️');
+  } catch (_) {
+    showToast('Quote ready in your heart ✨');
   }
 }
 
+function copyCurrentQuote() {
+  const quoteText = document.getElementById('quote-text').textContent.trim();
+  const quoteAuthor = document.getElementById('quote-author').textContent.trim();
+  copyTextHelper(quoteText, quoteAuthor);
+}
+
 // ==========================================================================
-// 8. Daily Mood Reminder Settings (Multiple per day: Morning, Afternoon, Evening, Night + Custom)
+// 8. Offline Listen Aloud (Android Native TextToSpeech + Web Speech Fallback)
+// ==========================================================================
+
+function updateListenButtonUI(speaking) {
+  isSpeakingAloud = speaking;
+  const btn = document.getElementById('btn-listen-quote');
+  const label = document.getElementById('listen-btn-label');
+  if (btn) btn.classList.toggle('is-active', speaking);
+  if (label) label.textContent = speaking ? 'Stop' : 'Listen';
+}
+
+function syncSoundPlayerUI(state) {
+  const isActive = state.mode !== 'off';
+  const miniPlayer = document.getElementById('sound-mini-player');
+  const eqBars = document.getElementById('sound-eq-bars');
+  const trackTitle = document.getElementById('player-track-title');
+  const trackStatus = document.getElementById('player-track-status');
+  const btnToggle = document.getElementById('btn-player-toggle');
+  const iconPause = document.getElementById('icon-player-pause');
+  const iconPlay = document.getElementById('icon-player-play');
+
+  const btnSoundscape = document.getElementById('btn-soundscape');
+  const emojiEl = document.getElementById('soundscape-emoji');
+  const labelEl = document.getElementById('soundscape-label');
+
+  const btnHeaderSound = document.getElementById('btn-header-sound');
+  const headerEmoji = document.getElementById('header-sound-emoji');
+  const headerLabel = document.getElementById('header-sound-label');
+
+  document.body.classList.toggle('has-sound-player', isActive);
+  document.documentElement.classList.toggle('has-sound-player', isActive);
+
+  if (miniPlayer) {
+    miniPlayer.hidden = !isActive;
+  }
+
+  if (isActive) {
+    if (trackTitle) trackTitle.textContent = `${state.meta.emoji} ${state.meta.label}`;
+    if (trackStatus) {
+      trackStatus.textContent = state.paused ? 'Paused' : 'Playing in background';
+      trackStatus.classList.toggle('is-paused', state.paused);
+    }
+    if (eqBars) eqBars.classList.toggle('is-paused', state.paused);
+    if (iconPause) iconPause.hidden = state.paused;
+    if (iconPlay) iconPlay.hidden = !state.paused;
+    if (btnToggle) {
+      btnToggle.setAttribute(
+        'aria-label',
+        state.paused ? 'Resume ambient sound' : 'Pause ambient sound'
+      );
+    }
+  }
+
+  if (emojiEl) emojiEl.textContent = isActive ? state.meta.emoji : '🎧';
+  if (labelEl) labelEl.textContent = isActive ? state.meta.shortLabel : 'Sound';
+  if (btnSoundscape) btnSoundscape.classList.toggle('is-active', isActive && !state.paused);
+
+  if (headerEmoji) headerEmoji.textContent = isActive ? state.meta.emoji : '🎧';
+  if (headerLabel) headerLabel.textContent = isActive ? state.meta.shortLabel : 'Sound';
+  if (btnHeaderSound) btnHeaderSound.classList.toggle('is-active', isActive && !state.paused);
+}
+
+function stopQuoteSpeech() {
+  if (speechPollTimer) {
+    clearInterval(speechPollTimer);
+    speechPollTimer = null;
+  }
+  const nativeBridge = getAndroidNativeBridge();
+  if (nativeBridge && typeof nativeBridge.stopSpeaking === 'function') {
+    nativeBridge.stopSpeaking();
+  }
+  if ('speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch (_) {}
+  }
+  updateListenButtonUI(false);
+}
+
+function toggleSpeakQuote(quote, author) {
+  if (isSpeakingAloud) {
+    stopQuoteSpeech();
+    return;
+  }
+
+  const spokenText = `${quote} ... By ${author}.`;
+  const nativeBridge = getAndroidNativeBridge();
+
+  if (nativeBridge && typeof nativeBridge.speakQuote === 'function') {
+    const started = nativeBridge.speakQuote(spokenText);
+    if (started) {
+      updateListenButtonUI(true);
+      if (speechPollTimer) clearInterval(speechPollTimer);
+      let ticks = 0;
+      speechPollTimer = setInterval(() => {
+        ticks += 1;
+        // Wait 1.5s before polling so async TTS engine initialization can begin
+        if (ticks > 3 && typeof nativeBridge.isSpeaking === 'function' && !nativeBridge.isSpeaking()) {
+          stopQuoteSpeech();
+        }
+      }, 500);
+      return;
+    }
+  }
+
+  if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.rate = 0.88;
+    utterance.pitch = 0.98;
+    utterance.onend = () => updateListenButtonUI(false);
+    utterance.onerror = () => updateListenButtonUI(false);
+    updateListenButtonUI(true);
+    window.speechSynthesis.speak(utterance);
+    return;
+  }
+
+  showToast('Text-to-speech is not available on this device');
+}
+
+// ==========================================================================
+// 9. Saved Favorites Sanctuary (Stores ONLY Quote + Author — Zero Mood Tracking)
+// ==========================================================================
+
+async function loadFavoriteQuotes() {
+  const nativeBridge = getAndroidNativeBridge();
+  const invoke = getTauriInvoke();
+
+  if (nativeBridge && typeof nativeBridge.getFavoritesJson === 'function') {
+    try {
+      const parsed = JSON.parse(nativeBridge.getFavoritesJson());
+      if (Array.isArray(parsed)) {
+        favoriteQuotes = parsed;
+      }
+    } catch (e) {
+      console.warn('Android getFavoritesJson error:', e);
+    }
+  } else if (invoke) {
+    try {
+      const list = await invoke('get_favorites');
+      if (Array.isArray(list)) {
+        favoriteQuotes = list;
+      }
+    } catch (e) {
+      console.warn('Tauri get_favorites notice:', e);
+    }
+  }
+
+  updateFavoritesHeaderBadge();
+  syncFavoriteButtonState();
+}
+
+async function persistFavoriteQuotes(updatedList) {
+  favoriteQuotes = updatedList;
+  const nativeBridge = getAndroidNativeBridge();
+  const invoke = getTauriInvoke();
+
+  if (nativeBridge && typeof nativeBridge.saveFavoritesJson === 'function') {
+    try {
+      const savedJson = nativeBridge.saveFavoritesJson(JSON.stringify(favoriteQuotes));
+      const parsed = JSON.parse(savedJson);
+      if (Array.isArray(parsed)) {
+        favoriteQuotes = parsed;
+      }
+    } catch (e) {
+      console.warn('Android saveFavoritesJson error:', e);
+    }
+  }
+
+  if (invoke) {
+    try {
+      const saved = await invoke('save_favorites', { favorites: favoriteQuotes });
+      if (Array.isArray(saved) && !nativeBridge) {
+        favoriteQuotes = saved;
+      }
+    } catch (e) {
+      console.warn('Tauri save_favorites notice:', e);
+    }
+  }
+
+  updateFavoritesHeaderBadge();
+  syncFavoriteButtonState();
+}
+
+function isQuoteFavorited(quote) {
+  const target = (quote || '').trim();
+  return favoriteQuotes.some((f) => f.quote.trim() === target);
+}
+
+function syncFavoriteButtonState() {
+  const btn = document.getElementById('btn-favorite-quote');
+  const quoteEl = document.getElementById('quote-text');
+  if (!btn || !quoteEl) return;
+
+  const saved = isQuoteFavorited(quoteEl.textContent);
+  btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+  btn.setAttribute('aria-label', saved ? 'Remove quote from favorites' : 'Save quote to favorites');
+}
+
+function updateFavoritesHeaderBadge() {
+  const badge = document.getElementById('favorites-count-badge');
+  if (!badge) return;
+
+  badge.textContent = String(favoriteQuotes.length);
+  badge.classList.toggle('is-active', favoriteQuotes.length > 0);
+}
+
+async function toggleCurrentQuoteFavorite(quote, author) {
+  const cleanQuote = (quote || '').trim();
+  if (!cleanQuote) return;
+
+  const alreadySaved = isQuoteFavorited(cleanQuote);
+  let nextList;
+  if (alreadySaved) {
+    nextList = favoriteQuotes.filter((f) => f.quote.trim() !== cleanQuote);
+  } else {
+    nextList = [{ quote: cleanQuote, author: (author || 'Timeless Wisdom').trim() }, ...favoriteQuotes];
+  }
+
+  await persistFavoriteQuotes(nextList);
+  showToast(alreadySaved ? 'Removed from Saved Reflections' : 'Saved to Reflections 💚');
+}
+
+function renderFavoritesDialogList() {
+  const listEl = document.getElementById('favorites-list');
+  const emptyEl = document.getElementById('favorites-empty-state');
+  if (!listEl || !emptyEl) return;
+
+  listEl.innerHTML = '';
+
+  if (favoriteQuotes.length === 0) {
+    emptyEl.hidden = false;
+    listEl.hidden = true;
+    return;
+  }
+
+  emptyEl.hidden = true;
+  listEl.hidden = false;
+
+  favoriteQuotes.forEach((item, index) => {
+    const card = document.createElement('article');
+    card.className = 'favorite-item-card';
+    card.setAttribute('role', 'listitem');
+
+    const quoteP = document.createElement('p');
+    quoteP.className = 'favorite-item-quote';
+    quoteP.textContent = `“${item.quote}”`;
+
+    const footer = document.createElement('div');
+    footer.className = 'favorite-item-footer';
+
+    const authorSpan = document.createElement('span');
+    authorSpan.className = 'favorite-item-author';
+    authorSpan.textContent = `— ${item.author}`;
+
+    const actions = document.createElement('div');
+    actions.className = 'favorite-item-actions';
+
+    const listenBtn = document.createElement('button');
+    listenBtn.type = 'button';
+    listenBtn.className = 'btn-fav-mini';
+    listenBtn.textContent = 'Listen';
+    listenBtn.addEventListener('click', () => {
+      stopQuoteSpeech();
+      toggleSpeakQuote(item.quote, item.author);
+    });
+
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.className = 'btn-fav-mini';
+    shareBtn.textContent = 'Share';
+    shareBtn.addEventListener('click', () => {
+      shareQuoteCard({
+        quote: item.quote,
+        author: item.author,
+        subtitle: 'Saved Reflection',
+        nativeBridge: getAndroidNativeBridge(),
+        onToast: showToast
+      });
+    });
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn-fav-mini';
+    copyBtn.textContent = 'Copy';
+    copyBtn.addEventListener('click', () => {
+      copyTextHelper(item.quote, item.author);
+    });
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn-fav-mini remove';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', async () => {
+      const next = favoriteQuotes.filter((_, idx) => idx !== index);
+      await persistFavoriteQuotes(next);
+      renderFavoritesDialogList();
+      showToast('Removed from Saved Reflections');
+    });
+
+    actions.append(listenBtn, shareBtn, copyBtn, removeBtn);
+    footer.append(authorSpan, actions);
+    card.append(quoteP, footer);
+    listEl.appendChild(card);
+  });
+}
+
+// ==========================================================================
+// 10. Daily Mood Reminder Settings (Morning, Afternoon, Evening, Night + Custom)
 // ==========================================================================
 
 async function loadReminderSettings() {
@@ -382,7 +856,7 @@ async function loadReminderSettings() {
         reminderSlots = parsed;
       }
     } catch (e) {
-      console.warn("Android reminder load error, falling back to defaults:", e);
+      console.warn('Android reminder load error, falling back to defaults:', e);
     }
   } else if (invoke) {
     try {
@@ -391,7 +865,7 @@ async function loadReminderSettings() {
         reminderSlots = slots;
       }
     } catch (e) {
-      console.warn("Tauri get_reminders invoke error, using defaults:", e);
+      console.warn('Tauri get_reminders invoke error, using defaults:', e);
     }
   }
 
@@ -402,7 +876,7 @@ function updateReminderHeaderBadge() {
   const badge = document.getElementById('reminder-active-badge');
   if (!badge) return;
 
-  const activeCount = reminderSlots.filter(s => s.enabled).length;
+  const activeCount = reminderSlots.filter((s) => s.enabled).length;
   if (activeCount > 0) {
     badge.textContent = `${activeCount} on`;
     badge.classList.add('is-active');
@@ -522,7 +996,7 @@ function addCustomReminderSlot() {
     return;
   }
 
-  const customIndex = draftReminderSlots.filter(s => !s.is_preset).length + 1;
+  const customIndex = draftReminderSlots.filter((s) => !s.is_preset).length + 1;
   draftReminderSlots.push({
     id: `custom_${Date.now()}_${customIndex}`,
     label: `Check-in ${customIndex}`,
@@ -537,21 +1011,15 @@ function addCustomReminderSlot() {
 
 async function ensureWebNotificationPermissionIfNeeded(hasEnabledSlots) {
   if (!hasEnabledSlots) return;
-  if (getAndroidReminderBridge()) {
-    // Android handles POST_NOTIFICATIONS via ReminderBridge
-    return;
-  }
+  if (getAndroidReminderBridge()) return;
   if ('Notification' in window && Notification.permission === 'default') {
     try {
       await Notification.requestPermission();
-    } catch (_) {
-      // Ignore permission prompt errors in restricted webviews
-    }
+    } catch (_) {}
   }
 }
 
 async function saveReminderSettings() {
-  // Normalize empty custom labels before saving
   const cleaned = draftReminderSlots.map((slot, i) => ({
     ...slot,
     label: (slot.label || '').trim() || `Check-in ${i + 1}`,
@@ -559,7 +1027,7 @@ async function saveReminderSettings() {
     enabled: Boolean(slot.enabled)
   }));
 
-  const hasEnabled = cleaned.some(s => s.enabled);
+  const hasEnabled = cleaned.some((s) => s.enabled);
   await ensureWebNotificationPermissionIfNeeded(hasEnabled);
 
   const androidBridge = getAndroidReminderBridge();
@@ -569,20 +1037,15 @@ async function saveReminderSettings() {
     try {
       const savedJson = androidBridge.saveRemindersJson(JSON.stringify(cleaned));
       const parsed = JSON.parse(savedJson);
-      if (Array.isArray(parsed)) {
-        reminderSlots = parsed;
-      } else {
-        reminderSlots = cleaned;
-      }
+      reminderSlots = Array.isArray(parsed) ? parsed : cleaned;
     } catch (e) {
-      console.warn("Android saveRemindersJson error:", e);
+      console.warn('Android saveRemindersJson error:', e);
       reminderSlots = cleaned;
     }
   } else {
     reminderSlots = cleaned;
   }
 
-  // Also sync to Tauri Rust config file if available
   if (invoke) {
     try {
       const saved = await invoke('save_reminders', { reminders: reminderSlots });
@@ -590,7 +1053,7 @@ async function saveReminderSettings() {
         reminderSlots = saved;
       }
     } catch (e) {
-      console.warn("Tauri save_reminders invoke notice:", e);
+      console.warn('Tauri save_reminders invoke notice:', e);
     }
   }
 
@@ -601,11 +1064,11 @@ async function saveReminderSettings() {
     dialog.close('saved');
   }
 
-  const activeCount = reminderSlots.filter(s => s.enabled).length;
+  const activeCount = reminderSlots.filter((s) => s.enabled).length;
   if (activeCount > 0) {
     showToast(`${activeCount} daily reminder${activeCount > 1 ? 's' : ''} scheduled 🔔`);
   } else {
-    showToast("All daily reminders turned off 🌿");
+    showToast('All daily reminders turned off 🌿');
   }
 }
 
@@ -614,9 +1077,9 @@ async function triggerTestReminder() {
   if (androidBridge) {
     const sent = androidBridge.sendTestNotification();
     if (sent) {
-      showToast("Test notification sent! Check your status bar 🔔");
+      showToast('Test notification sent! Check your status bar 🔔');
     } else {
-      showToast("Please allow notifications when prompted 🔔");
+      showToast('Please allow notifications when prompted 🔔');
     }
     return;
   }
@@ -630,20 +1093,16 @@ async function triggerTestReminder() {
         body: 'How does your heart feel right now? Tap to select your mood.',
         icon: '/assets/icon.png'
       });
-      showToast("Test notification sent! 🔔");
+      showToast('Test notification sent! 🔔');
       return;
     }
   }
 
-  showToast("Reminder preview: Time to check in with your mood 🌿");
+  showToast('Reminder preview: Time to check in with your mood 🌿');
 }
 
-// Lightweight in-session ticker for browser / desktop preview
 function startWebFallbackTicker() {
-  if (getAndroidReminderBridge()) {
-    // Android uses native AlarmManager + BroadcastReceiver (works even when app is closed)
-    return;
-  }
+  if (getAndroidReminderBridge()) return;
   if (browserReminderTimer) clearInterval(browserReminderTimer);
 
   browserReminderTimer = setInterval(() => {
@@ -655,10 +1114,10 @@ function startWebFallbackTicker() {
 
     if (minuteKey === lastTriggeredMinuteKey) return;
 
-    const matching = reminderSlots.filter(s => s.enabled && s.time === hhmm);
+    const matching = reminderSlots.filter((s) => s.enabled && s.time === hhmm);
     if (matching.length > 0) {
       lastTriggeredMinuteKey = minuteKey;
-      matching.forEach(slot => {
+      matching.forEach((slot) => {
         if ('Notification' in window && Notification.permission === 'granted') {
           const notif = new Notification(`${slot.emoji} moTway8 • ${slot.label} Check-in`, {
             body: slot.message,
@@ -676,7 +1135,7 @@ function startWebFallbackTicker() {
   }, 15000);
 }
 
-// 9. Toast notification helper
+// 11. Toast notification helper
 let toastTimer = null;
 function showToast(message) {
   const toast = document.getElementById('toast');

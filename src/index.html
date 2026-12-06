@@ -28,19 +28,44 @@
               <span class="brand-name">moTway8</span>
             </div>
 
-            <button
-              id="btn-open-reminders"
-              type="button"
-              class="btn-reminder-trigger"
-              aria-label="Open daily mood reminder settings"
-            >
-              <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-              </svg>
-              <span>Reminders</span>
-              <span id="reminder-active-badge" class="reminder-count-pill">Off</span>
-            </button>
+            <div class="header-utilities">
+              <button
+                id="btn-header-sound"
+                type="button"
+                class="btn-reminder-trigger"
+                aria-label="Start or switch ambient background sound"
+              >
+                <span id="header-sound-emoji" aria-hidden="true">🎧</span>
+                <span id="header-sound-label">Sound</span>
+              </button>
+
+              <button
+                id="btn-open-favorites"
+                type="button"
+                class="btn-reminder-trigger"
+                aria-label="Open saved favorite quotes"
+              >
+                <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                </svg>
+                <span>Saved</span>
+                <span id="favorites-count-badge" class="reminder-count-pill">0</span>
+              </button>
+
+              <button
+                id="btn-open-reminders"
+                type="button"
+                class="btn-reminder-trigger"
+                aria-label="Open daily mood reminder settings"
+              >
+                <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <span>Alerts</span>
+                <span id="reminder-active-badge" class="reminder-count-pill">Off</span>
+              </button>
+            </div>
           </div>
 
           <h1 class="header-title">How does your heart feel right now?</h1>
@@ -87,6 +112,29 @@
 
           <article class="quote-card" id="quote-card">
             <div class="quote-card-glow" aria-hidden="true"></div>
+
+            <!-- Calm Utility Strip: Listen Aloud, Ambient Soundscape, Bookmark Favorite -->
+            <div class="quote-card-toolbar" role="group" aria-label="Quote tools">
+              <button id="btn-listen-quote" type="button" class="card-tool-chip" aria-label="Listen to quote aloud">
+                <svg class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+                <span id="listen-btn-label">Listen</span>
+              </button>
+
+              <button id="btn-soundscape" type="button" class="card-tool-chip" aria-label="Start or switch ambient nature sound">
+                <span id="soundscape-emoji" aria-hidden="true">🎧</span>
+                <span id="soundscape-label">Sound</span>
+              </button>
+
+              <button id="btn-favorite-quote" type="button" class="btn-heart-toggle" aria-pressed="false" aria-label="Save quote to favorites">
+                <svg class="heart-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                </svg>
+              </button>
+            </div>
             
             <div class="quote-mark" aria-hidden="true">“</div>
             
@@ -114,12 +162,30 @@
           </button>
 
           <div class="secondary-actions">
+            <button id="btn-share-quote" type="button" class="btn-secondary" aria-label="Share quote as styled card image">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"></circle>
+                <circle cx="6" cy="12" r="3"></circle>
+                <circle cx="18" cy="19" r="3"></circle>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+              </svg>
+              <span>Share Card</span>
+            </button>
+
             <button id="btn-copy-quote" type="button" class="btn-secondary" aria-label="Copy quote to clipboard">
               <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
               </svg>
               <span>Copy</span>
+            </button>
+
+            <button id="btn-open-breathing" type="button" class="btn-secondary" aria-label="Open 1-minute guided breathing">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"></path>
+              </svg>
+              <span>Breathe 60s</span>
             </button>
 
             <button id="btn-change-mood" type="button" class="btn-secondary" aria-label="Change current mood">
@@ -134,7 +200,7 @@
         </footer>
       </section>
 
-      <!-- DAILY MOOD REMINDERS MODAL DIALOG -->
+      <!-- MODAL 1: DAILY MOOD REMINDERS -->
       <dialog id="reminder-dialog" class="reminder-dialog" closedby="any" aria-labelledby="reminder-dialog-title">
         <div class="dialog-sheet">
           <header class="dialog-header">
@@ -180,6 +246,158 @@
           </footer>
         </div>
       </dialog>
+
+      <!-- MODAL 2: SAVED FAVORITE QUOTES SANCTUARY -->
+      <dialog id="favorites-dialog" class="reminder-dialog" closedby="any" aria-labelledby="favorites-dialog-title">
+        <div class="dialog-sheet">
+          <header class="dialog-header">
+            <div>
+              <h1 id="favorites-dialog-title" class="dialog-title">Saved Reflections</h1>
+              <p class="dialog-subtitle">
+                Your treasured quotes, stored privately offline without tracking moods.
+              </p>
+            </div>
+            <form method="dialog">
+              <button type="submit" class="btn-dialog-close" aria-label="Close saved reflections" autofocus>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </form>
+          </header>
+
+          <div id="favorites-empty-state" class="favorites-empty">
+            <div class="favorites-empty-icon" aria-hidden="true">🌿</div>
+            <p class="favorites-empty-title">No saved reflections yet</p>
+            <p class="favorites-empty-sub">
+              Tap the heart icon on any quote card to keep meaningful words close at hand.
+            </p>
+          </div>
+
+          <div id="favorites-list" class="favorites-list" role="list">
+            <!-- Saved quote cards rendered dynamically -->
+          </div>
+        </div>
+      </dialog>
+
+      <!-- MODAL 3: 1-MINUTE GUIDED BREATHING OVERLAY -->
+      <dialog id="breathing-dialog" class="reminder-dialog breathing-dialog" closedby="any" aria-labelledby="breathing-dialog-title">
+        <div class="dialog-sheet breathing-sheet">
+          <header class="dialog-header">
+            <div>
+              <h1 id="breathing-dialog-title" class="dialog-title">1-Minute Mindful Breath</h1>
+              <p class="dialog-subtitle">
+                4s Inhale • 4s Hold • 4s Exhale
+              </p>
+            </div>
+            <form method="dialog">
+              <button type="submit" class="btn-dialog-close" aria-label="Close breathing guide">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </form>
+          </header>
+
+          <div class="breathing-stage">
+            <div id="breathing-circle" class="breathing-orb">
+              <span id="breathing-timer" class="breathing-timer-text">60s</span>
+            </div>
+            <p id="breathing-phase-label" class="breathing-phase-title">Breathe In</p>
+            <p id="breathing-sub-label" class="breathing-phase-sub">Inhale gently through your nose...</p>
+          </div>
+
+          <footer class="dialog-footer">
+            <form method="dialog">
+              <button type="submit" class="btn-secondary">
+                <span>Done</span>
+              </button>
+            </form>
+            <button id="btn-breathing-toggle" type="button" class="btn-primary dialog-save-btn" autofocus>
+              <span>Pause</span>
+            </button>
+          </footer>
+        </div>
+      </dialog>
+
+      <!-- PERSISTENT BOTTOM AMBIENT SOUND MINI-PLAYER -->
+      <aside
+        id="sound-mini-player"
+        class="sound-mini-player"
+        aria-label="Ambient background sound player"
+        hidden
+      >
+        <div class="sound-mini-inner">
+          <div class="sound-track-meta">
+            <div id="sound-eq-bars" class="sound-eq-bars" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+            <div class="sound-track-texts">
+              <span id="player-track-title" class="player-track-title">🌧️ Soft Rain</span>
+              <span id="player-track-status" class="player-track-status">Playing in background</span>
+            </div>
+          </div>
+
+          <div
+            id="player-controls-toolbar"
+            class="player-controls"
+            role="toolbar"
+            focusgroup="toolbar wrap"
+            aria-label="Soundscape playback controls"
+          >
+            <button
+              id="btn-player-change"
+              type="button"
+              class="btn-player-chip"
+              aria-label="Switch ambient sound"
+              title="Switch sound"
+            >
+              <svg class="player-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="16 3 21 3 21 8"></polyline>
+                <line x1="4" y1="20" x2="21" y2="3"></line>
+                <polyline points="21 16 21 21 16 21"></polyline>
+                <line x1="15" y1="15" x2="21" y2="21"></line>
+                <line x1="4" y1="4" x2="9" y2="9"></line>
+              </svg>
+              <span>Switch</span>
+            </button>
+
+            <button
+              id="btn-player-toggle"
+              type="button"
+              class="btn-player-circle primary"
+              aria-label="Pause ambient sound"
+              title="Pause or resume"
+            >
+              <!-- Pause icon (visible when playing) -->
+              <svg id="icon-player-pause" class="player-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="5" width="4" height="14" rx="1.2"></rect>
+                <rect x="14" y="5" width="4" height="14" rx="1.2"></rect>
+              </svg>
+              <!-- Play icon (visible when paused) -->
+              <svg id="icon-player-play" class="player-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
+                <polygon points="7 5 19 12 7 19 7 5"></polygon>
+              </svg>
+            </button>
+
+            <button
+              id="btn-player-stop"
+              type="button"
+              class="btn-player-circle stop"
+              aria-label="Stop ambient sound and close player"
+              title="Stop sound"
+            >
+              <svg class="player-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </aside>
 
       <!-- Toast Feedback Popup -->
       <div id="toast" class="toast" role="status" aria-live="polite">

@@ -27,6 +27,19 @@ A tranquil Android mobile application created with **Tauri v2 & Rust** designed 
 - **Multi-Slot Daily Mood Reminders**:
   - Built-in daily presets (**Morning** `08:30`, **Afternoon** `13:30`, **Evening** `18:30`, **Before Night** `21:30`) plus support for custom daily reminder times (up to 8 per day).
   - Native Android `AlarmManager` + `BroadcastReceiver` (`ReminderManager.kt`) delivers gentle notifications even when the app is closed and automatically reschedules across device reboots (`BOOT_COMPLETED`). Tapping a notification opens Screen 1 so you can select your current mood.
+- **Share Quote as a Styled Card Image**:
+  - Renders a crisp `1080×1350` `#369369` light-theme quote card on HTML5 `<canvas>` (`src/share-card.js`) and opens Android's native **Share Sheet** via `FileProvider` (`MoTwayNativeBridge.kt`) or Web Share / PNG download.
+- **Saved Reflections (Favorites Sanctuary)**:
+  - Bookmark favorite quotes (`♡` / `♥`) offline (`MoTwayNativeBridge.kt` / `src-tauri/src/favorites.rs`) without tracking any mood selection history, and revisit, listen, share, or copy them anytime from Screen 1's **Saved** sheet.
+- **1-Minute Guided Breathing (`4s-4s-4s`)**:
+  - Calming 60-second visual breathing orb (`src/breathing.js`) with `4s Inhale • 4s Hold • 4s Exhale` pacing and subtle Android haptic ticks.
+- **Android Home Screen "Daily Spark" Widget**:
+  - Native `#369369` light-theme home screen widget (`DailySparkWidgetProvider.kt`) with an in-place **↻ Spark** refresh button and one-tap launch into Screen 1's mood bubbles.
+- **Offline Background Nature Soundscapes & Persistent Mini-Player**:
+  - **Soft Rain**, **Forest Breeze**, and **Singing Bowl** run in a native Android `mediaPlayback` Foreground Service (`AmbientSoundService.kt`) so calming audio continues seamlessly even when the app is minimized or the screen is locked (with Web Audio synthesis in browser preview).
+  - Whenever sound is active or paused, a persistent bottom **Soundscape Mini-Player** (`#sound-mini-player`) appears across both screens—plus notification shade controls—to **Switch**, **Pause/Resume**, or **Stop** playback with one tap.
+- **Offline Listen Aloud (Text-to-Speech)**:
+  - Powered by Android's native `TextToSpeech` engine (`0.88x` calm rate) with Web Speech fallback.
 - **Calm Light Theme Only**:
   - Built with the soothing primary color **`#369369`** (peaceful jade/sage green).
   - Strict light theme with soft backgrounds and high-contrast, comfortable typography. No dark theme.

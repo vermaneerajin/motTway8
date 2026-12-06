@@ -44,7 +44,7 @@ Any modification **must** preserve these core requirements:
 5. **Calm App Icon (`#369369`)**:
    - Minimalist lotus + ambient bubble icon rendered in `#369369` across `src/assets/icon.png`, `src-tauri/icons/`, and `src-tauri/gen/android/app/src/main/res/mipmap-*` (plus `drawable/ic_launcher_background.xml`).
 6. **Keep It Simple**:
-   - Two-screen flow (Mood Bubbles → Quote Reveal) plus an accessible `<dialog>` sheet (`#reminder-dialog`) for configuring daily mood check-in notifications. Do not add accounts, mood history logs, analytics, or complex menus unless explicitly requested.
+   - Two-screen primary flow (Mood Bubbles → Quote Reveal) plus accessible native `<dialog>` sheets (`#reminder-dialog`, `#favorites-dialog`, `#breathing-dialog`). Do not add accounts, mood history logs, or analytics unless explicitly requested.
 
 ---
 
@@ -58,11 +58,14 @@ moTway8/
 ├── scripts/
 │   ├── generate_quotes.py          # Generates 205 quotes/mood -> src/quotes.json & src-tauri/src/quotes.rs
 │   ├── generate_icons.py           # Generates #369369 PNG icons for Tauri, Web, and Android mipmaps
-│   └── verify_app.py               # Automated checks for quote counts, icons, light theme, statelessness, reminders
-├── src/                            # Frontend (Vanilla HTML/CSS/JS, served via frontendDist "../src")
-│   ├── index.html                  # Two-screen SPA (#screen-moods, #screen-quote) + #reminder-dialog + #toast
-│   ├── styles.css                  # Light-only design system, floating bubbles, breathing ring, dialog CSS
-│   ├── main.js                     # Stateless mood UI + Reminder dialog controller (Android bridge + Tauri IPC)
+│   └── verify_app.py               # Automated checks for quotes, icons, light theme, statelessness & features
+├── src/                            # Frontend (Vanilla HTML/CSS/JS ES modules, served via frontendDist "../src")
+│   ├── index.html                  # Two-screen SPA + Reminder, Saved Favorites & 60s Breathing <dialog> modals
+│   ├── styles.css                  # Light-only design system, bubbles, toolbar, dialogs & breathing orb CSS
+│   ├── main.js                     # Stateless mood UI + Favorites, TTS, Soundscapes, Breathing & Reminders
+│   ├── share-card.js               # 1080x1350 2D <canvas> quote card renderer + Android/Web Share helper
+│   ├── soundscapes.js              # Offline Web Audio procedural Rain, Breeze, and Singing Bowl synthesizer
+│   ├── breathing.js                # 60-second (4s Inhale / 4s Hold / 4s Exhale) guided breathing controller
 │   ├── quotes.json                 # 2,050 hardcoded quotes grouped by mood ID
 │   └── assets/icon.png             # App icon displayed in header & favicon
 └── src-tauri/                      # Rust + Tauri v2 backend
@@ -73,7 +76,8 @@ moTway8/
     │   ├── main.rs                 # Desktop entry point
     │   ├── lib.rs                  # Mobile entry point + Tauri commands
     │   ├── quotes.rs               # Static Rust arrays (QUOTES_*) + unit tests
-    │   └── reminders.rs            # ReminderSlot model, 4 daily presets, validation + unit tests
+    │   ├── reminders.rs            # ReminderSlot model, 4 daily presets, validation + unit tests
+    │   └── favorites.rs            # FavoriteQuote model (quote + author only, no mood tracking) + unit tests
     └── gen/android/                # Native Android Gradle project
         ├── build.gradle.kts        # AGP 8.11.1, Kotlin 2.1.0
         ├── buildSrc/build.gradle.kts # RustPlugin AGP 8.11.1
@@ -81,13 +85,20 @@ moTway8/
         ├── gradle/wrapper/gradle-wrapper.properties # Gradle 8.14-all
         └── app/
             ├── build.gradle.kts    # compileSdk = 36, targetSdk = 36, minSdk = 24
-            ├── proguard-rules.pro  # Keeps ReminderBridge @JavascriptInterface & ReminderReceiver
+            ├── proguard-rules.pro  # Keeps ReminderBridge, MoTwayNativeBridge, ReminderReceiver & Widget
             └── src/main/
-                ├── AndroidManifest.xml       # Launcher icon, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, ReminderReceiver
+                ├── AndroidManifest.xml       # Launcher, POST_NOTIFICATIONS, BOOT_COMPLETED, Receiver & Widget
                 ├── java/com/motway/app/
-                │   ├── MainActivity.kt       # Attaches MoTwayReminders JS interface & notification channel
-                │   └── ReminderManager.kt    # AlarmManager scheduler, ReminderReceiver, ReminderBridge
-                └── res/values/strings.xml    # app_name & main_activity_title = "moTway8"
+                │   ├── MainActivity.kt              # Attaches MoTwayReminders & MoTwayNative JS bridges
+                │   ├── ReminderManager.kt           # AlarmManager scheduler, ReminderReceiver, ReminderBridge
+                │   ├── MoTwayNativeBridge.kt        # Image Share, Favorites, TTS, Haptics & Soundscape bridge
+                │   ├── AmbientSoundService.kt       # Foreground mediaPlayback PCM synth service (background audio)
+                │   └── DailySparkWidgetProvider.kt  # Home screen AppWidgetProvider with Spark refresh
+                └── res/
+                    ├── drawable/widget_bg.xml & widget_pill_bg.xml
+                    ├── layout/widget_daily_spark.xml
+                    ├── xml/daily_spark_widget_info.xml
+                    └── values/strings.xml    # app_name, main_activity_title & widget_description
 ```
 
 ---
@@ -136,6 +147,17 @@ moTway8/
    - User taps `#btn-open-reminders` on Screen 1 → opens `<dialog id="reminder-dialog" closedby="any">`.
    - User toggles any combination of **Morning** (`08:30`), **Afternoon** (`13:30`), **Evening** (`18:30`), **Before Night** (`21:30`), or adds custom daily times (`#btn-add-reminder`, up to 8 total), and taps `#btn-save-reminders`.
    - On Android, `ReminderBridge` requests `POST_NOTIFICATIONS` permission if needed, persists reminder slots in `SharedPreferences` (never storing mood selection), and schedules daily wakeup alarms via `AlarmManager` + `ReminderReceiver` (rescheduled automatically on `BOOT_COMPLETED`). Tapping a notification opens `MainActivity` on Screen 1 so the user can select their mood.
+7. **UC-7: Share Quote as a Styled Card Image**
+   - User taps `#btn-share-quote` → `shareQuoteCard()` renders a `1080×1350` `#369369` light-theme PNG on `<canvas>` and shares via `MoTwayNative.shareQuoteImage()` (`FileProvider` + Android Share Sheet) or Web Share / PNG download.
+8. **UC-8: Save & Revisit Favorite Quotes**
+   - User taps `#btn-favorite-quote` (`♡` / `♥`) on a quote card → bookmarks `{ quote, author }` offline (without storing mood history) via `MoTwayNative` / Tauri `save_favorites`.
+   - User taps `#btn-open-favorites` on Screen 1 → opens `<dialog id="favorites-dialog" closedby="any">` to listen, share, copy, or remove saved quotes.
+9. **UC-9: 1-Minute Guided Breathing, Background Soundscapes Mini-Player & Listen Aloud**
+   - User taps `#btn-open-breathing` → opens `<dialog id="breathing-dialog" closedby="any">` running five `4s Inhale • 4s Hold • 4s Exhale` cycles (`60s`) with gentle haptic ticks.
+   - User taps `#btn-soundscape` or `#btn-header-sound` → starts background ambient sound (`Soft Rain`, `Forest Breeze`, `Singing Bowl`) via Android's `AmbientSoundService` (`mediaPlayback` foreground service so audio continues when backgrounded or screen-locked) and reveals the persistent bottom `#sound-mini-player` with **Switch**, **Pause/Resume**, and **Stop** controls.
+   - User taps `#btn-listen-quote` for calm `0.88x` offline `TextToSpeech`.
+10. **UC-10: Android Home Screen "Daily Spark" Widget**
+   - User adds **moTway8 Daily Spark** widget to Android home screen → displays a calm `#369369` quote card; tapping `↻ Spark` refreshes the quote in place, and tapping the card launches `MainActivity` on Screen 1.
 
 ---
 

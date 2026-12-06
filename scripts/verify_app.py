@@ -52,35 +52,62 @@ def verify_all():
     assert "prefers-color-scheme: dark" in css, "Dark mode override missing in styles.css"
     print("Light Theme Only & #369369 Color Scheme Verified!")
 
-    # 4. Verify No Mood Stored
-    with open("src/main.js", "r", encoding="utf-8") as f:
-        js = f.read()
-    assert "localStorage" not in js, "LocalStorage detected! Requirement says do not store mood selection."
-    assert "sessionStorage" not in js, "SessionStorage detected! Requirement says do not store mood selection."
-    print("Stateless Mood Selection (No storage) Verified!")
+    # 4. Verify No Mood Stored across all frontend JS files
+    for js_file in ["src/main.js", "src/share-card.js", "src/soundscapes.js", "src/breathing.js"]:
+        assert os.path.exists(js_file), f"Missing {js_file}"
+        with open(js_file, "r", encoding="utf-8") as f:
+            js = f.read()
+        assert "localStorage" not in js, f"localStorage detected in {js_file}!"
+        assert "sessionStorage" not in js, f"sessionStorage detected in {js_file}!"
+    print("Stateless Mood Selection (No storage) Verified across all JS modules!")
 
-    # 5. Verify Multi-Slot Daily Mood Reminders
+    # 5. Verify Reminders, Share Card, Favorites, Breathing, Soundscapes, TTS & Widget
     with open("src/index.html", "r", encoding="utf-8") as f:
         html = f.read()
-    assert 'id="reminder-dialog"' in html, "Missing reminder-dialog in index.html"
-    assert 'closedby="any"' in html, "Missing closedby='any' on reminder-dialog"
+    for dialog_id in ["reminder-dialog", "favorites-dialog", "breathing-dialog"]:
+        assert f'id="{dialog_id}"' in html, f"Missing {dialog_id} in index.html"
+    for btn_id in [
+        "btn-share-quote",
+        "btn-favorite-quote",
+        "btn-open-favorites",
+        "btn-open-breathing",
+        "btn-soundscape",
+        "btn-listen-quote",
+        "sound-mini-player",
+        "btn-player-change",
+        "btn-player-toggle",
+        "btn-player-stop",
+    ]:
+        assert f'id="{btn_id}"' in html, f"Missing {btn_id} in index.html"
 
     with open("src-tauri/src/reminders.rs", "r", encoding="utf-8") as f:
         reminders_rs = f.read()
     for slot_id in ["morning", "afternoon", "evening", "night"]:
         assert f'"{slot_id}"' in reminders_rs, f"Missing {slot_id} preset in reminders.rs"
 
+    assert os.path.exists("src-tauri/src/favorites.rs"), "Missing src-tauri/src/favorites.rs"
+
     manifest_path = "src-tauri/gen/android/app/src/main/AndroidManifest.xml"
     with open(manifest_path, "r", encoding="utf-8") as f:
         manifest = f.read()
-    assert "POST_NOTIFICATIONS" in manifest, "Missing POST_NOTIFICATIONS permission in AndroidManifest.xml"
-    assert "RECEIVE_BOOT_COMPLETED" in manifest, "Missing RECEIVE_BOOT_COMPLETED permission in AndroidManifest.xml"
+    assert "POST_NOTIFICATIONS" in manifest, "Missing POST_NOTIFICATIONS in AndroidManifest.xml"
+    assert "RECEIVE_BOOT_COMPLETED" in manifest, "Missing RECEIVE_BOOT_COMPLETED in AndroidManifest.xml"
     assert ".ReminderReceiver" in manifest, "Missing ReminderReceiver in AndroidManifest.xml"
-    assert os.path.exists("src-tauri/gen/android/app/src/main/java/com/motway/app/ReminderManager.kt"), (
-        "Missing ReminderManager.kt"
-    )
-    print("Multi-Slot Daily Mood Reminders (Morning, Afternoon, Evening, Before Night + Custom) Verified!")
-    
+    assert ".DailySparkWidgetProvider" in manifest, "Missing DailySparkWidgetProvider in AndroidManifest.xml"
+    assert ".AmbientSoundService" in manifest, "Missing AmbientSoundService in AndroidManifest.xml"
+    assert "FOREGROUND_SERVICE_MEDIA_PLAYBACK" in manifest, "Missing FOREGROUND_SERVICE_MEDIA_PLAYBACK in AndroidManifest.xml"
+
+    for kt_file in [
+        "src-tauri/gen/android/app/src/main/java/com/motway/app/ReminderManager.kt",
+        "src-tauri/gen/android/app/src/main/java/com/motway/app/MoTwayNativeBridge.kt",
+        "src-tauri/gen/android/app/src/main/java/com/motway/app/DailySparkWidgetProvider.kt",
+        "src-tauri/gen/android/app/src/main/java/com/motway/app/AmbientSoundService.kt",
+        "src-tauri/gen/android/app/src/main/res/layout/widget_daily_spark.xml",
+        "src-tauri/gen/android/app/src/main/res/xml/daily_spark_widget_info.xml",
+    ]:
+        assert os.path.exists(kt_file), f"Missing {kt_file}"
+
+    print("Reminders, Share Image, Favorites, 60s Breathing, Soundscapes, TTS & Home Widget Verified!")
     print("\nALL VERIFICATIONS PASSED 100%!")
 
 if __name__ == "__main__":

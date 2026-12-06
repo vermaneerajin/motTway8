@@ -103,6 +103,10 @@ html, body {
 /* ==========================================================================
    App Root & Safe Area Spacing
    ========================================================================== */
+html.has-sound-player {
+  scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
 .app-root {
   position: relative;
   z-index: 1;
@@ -112,6 +116,11 @@ html, body {
   display: flex;
   flex-direction: column;
   padding: max(env(safe-area-inset-top), 20px) 18px max(env(safe-area-inset-bottom), 24px) 18px;
+  transition: padding-bottom 0.25s ease;
+}
+
+body.has-sound-player .app-root {
+  padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Screens Transition */
@@ -153,8 +162,15 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.header-utilities {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .brand-badge {
@@ -696,6 +712,10 @@ html, body {
   transform: translateX(-50%) translateY(0);
 }
 
+body.has-sound-player .toast {
+  bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+}
+
 /* ==========================================================================
    DAILY REMINDERS MODAL DIALOG (LIGHT THEME ONLY)
    ========================================================================== */
@@ -1006,6 +1026,488 @@ dialog::backdrop {
 }
 
 /* ==========================================================================
+   QUOTE CARD TOOLBAR (LISTEN ALOUD, AMBIENT SOUND, FAVORITE HEART)
+   ========================================================================== */
+.quote-card-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -14px -6px 14px -6px;
+}
+
+.card-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid rgba(54, 147, 105, 0.22);
+  background: #F8FAF9;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.card-tool-chip:hover {
+  background: var(--primary-tint);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.card-tool-chip.is-active {
+  background: var(--primary-tint);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.card-tool-chip:active {
+  transform: scale(0.95);
+}
+
+.card-tool-chip:focus-visible {
+  outline: 2.5px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.chip-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.btn-heart-toggle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(54, 147, 105, 0.22);
+  background: #F8FAF9;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-left: auto;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.18s ease;
+}
+
+.btn-heart-toggle .heart-svg {
+  width: 19px;
+  height: 19px;
+  transition: fill 0.2s ease, stroke 0.2s ease, transform 0.2s ease;
+}
+
+.btn-heart-toggle:hover {
+  background: var(--primary-tint);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn-heart-toggle[aria-pressed="true"] {
+  background: #EBF6F1;
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn-heart-toggle[aria-pressed="true"] .heart-svg {
+  fill: var(--primary);
+  stroke: var(--primary);
+  transform: scale(1.08);
+}
+
+.btn-heart-toggle:focus-visible {
+  outline: 2.5px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   SAVED FAVORITES SANCTUARY MODAL
+   ========================================================================== */
+.favorites-empty {
+  text-align: center;
+  padding: 28px 16px;
+  background: #F8FAF9;
+  border-radius: 18px;
+  border: 1px dashed rgba(54, 147, 105, 0.28);
+}
+
+.favorites-empty-icon {
+  font-size: 2rem;
+  margin-bottom: 8px;
+}
+
+.favorites-empty-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 4px;
+}
+
+.favorites-empty-sub {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.favorites-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 56dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.favorite-item-card {
+  background: #F8FAF9;
+  border: 1.5px solid rgba(54, 147, 105, 0.2);
+  border-radius: 18px;
+  padding: 14px 14px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.favorite-item-quote {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  font-weight: 520;
+}
+
+.favorite-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.favorite-item-author {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.favorite-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-fav-mini {
+  padding: 5px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(54, 147, 105, 0.25);
+  background: #FFFFFF;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.btn-fav-mini:hover {
+  background: var(--primary-tint);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.btn-fav-mini.remove:hover {
+  background: #FEF2F2;
+  color: #B91C1C;
+  border-color: rgba(185, 28, 28, 0.35);
+}
+
+/* ==========================================================================
+   1-MINUTE GUIDED BREATHING MODAL
+   ========================================================================== */
+.breathing-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 12px 18px 12px;
+  text-align: center;
+}
+
+.breathing-orb {
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #5AC193 0%, #369369 75%);
+  box-shadow: 0 0 0 14px rgba(54, 147, 105, 0.12), 0 14px 32px rgba(54, 147, 105, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 26px;
+  transform: scale(0.86);
+  transition: transform 4s ease-in-out, box-shadow 4s ease-in-out;
+}
+
+.breathing-orb.phase-inhale {
+  transform: scale(1.24);
+  box-shadow: 0 0 0 24px rgba(54, 147, 105, 0.18), 0 18px 40px rgba(54, 147, 105, 0.32);
+}
+
+.breathing-orb.phase-hold {
+  transform: scale(1.24);
+  box-shadow: 0 0 0 28px rgba(54, 147, 105, 0.22), 0 18px 40px rgba(54, 147, 105, 0.32);
+}
+
+.breathing-orb.phase-exhale {
+  transform: scale(0.86);
+  box-shadow: 0 0 0 10px rgba(54, 147, 105, 0.09), 0 10px 24px rgba(54, 147, 105, 0.2);
+}
+
+.breathing-timer-text {
+  color: #FFFFFF;
+  font-size: 1.45rem;
+  font-weight: 750;
+  letter-spacing: 0.4px;
+}
+
+.breathing-phase-title {
+  font-size: 1.25rem;
+  font-weight: 750;
+  color: #111827;
+  margin-bottom: 6px;
+}
+
+.breathing-phase-sub {
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  min-height: 1.4em;
+}
+
+/* ==========================================================================
+   PERSISTENT BOTTOM AMBIENT SOUND MINI-PLAYER (LIGHT THEME ONLY)
+   ========================================================================== */
+.sound-mini-player {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  padding-top: 8px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  pointer-events: none;
+}
+
+.sound-mini-player[hidden] {
+  display: none;
+}
+
+.sound-mini-inner {
+  pointer-events: auto;
+  max-width: 492px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(54, 147, 105, 0.34);
+  border-radius: 22px;
+  box-shadow: 0 12px 32px rgba(30, 41, 59, 0.12), 0 2px 8px rgba(54, 147, 105, 0.1);
+  animation: slideUpPlayer 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes slideUpPlayer {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sound-track-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.sound-eq-bars {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary-tint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.sound-eq-bars span {
+  width: 3px;
+  height: 13px;
+  border-radius: 3px;
+  background-color: var(--primary);
+  transform-origin: bottom center;
+  animation: soundWaveBounce 1.1s ease-in-out infinite alternate;
+}
+
+.sound-eq-bars span:nth-child(1) {
+  animation-duration: 0.85s;
+}
+.sound-eq-bars span:nth-child(2) {
+  animation-duration: 1.2s;
+  animation-delay: 0.2s;
+}
+.sound-eq-bars span:nth-child(3) {
+  animation-duration: 0.95s;
+  animation-delay: 0.4s;
+}
+
+.sound-eq-bars.is-paused span {
+  animation-play-state: paused;
+  transform: scaleY(0.35);
+  opacity: 0.55;
+}
+
+@keyframes soundWaveBounce {
+  0% {
+    transform: scaleY(0.3);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+.sound-track-texts {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.player-track-title {
+  font-size: 0.88rem;
+  font-weight: 750;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-track-status {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.player-track-status.is-paused {
+  color: var(--text-secondary);
+}
+
+.player-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.btn-player-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 40px;
+  min-inline-size: 40px;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid rgba(54, 147, 105, 0.26);
+  background: #F8FAF9;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+.btn-player-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 40px;
+  min-block-size: 40px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(54, 147, 105, 0.26);
+  background: #F8FAF9;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+@media (pointer: coarse) {
+  .btn-player-chip,
+  .btn-player-circle {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+.btn-player-circle.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(54, 147, 105, 0.28);
+}
+
+.btn-player-circle.stop {
+  color: #B91C1C;
+  border-color: rgba(185, 28, 28, 0.24);
+  background: #FFF8F8;
+}
+
+@media (hover: hover) {
+  .btn-player-chip:hover {
+    background: var(--primary-tint);
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+  .btn-player-circle.primary:hover {
+    background: var(--primary-hover);
+  }
+  .btn-player-circle.stop:hover {
+    background: #FEF2F2;
+    border-color: rgba(185, 28, 28, 0.45);
+  }
+}
+
+.btn-player-chip:active,
+.btn-player-circle:active {
+  transform: scale(0.94);
+}
+
+.btn-player-chip:focus-visible,
+.btn-player-circle:focus-visible {
+  outline: 2.5px solid #1E293B;
+  outline-offset: 2px;
+}
+
+.player-svg {
+  width: 16px;
+  height: 16px;
+}
+
+.player-svg[hidden] {
+  display: none;
+}
+
+/* ==========================================================================
    RESPONSIVE TWEAKS FOR COMPACT SCREENS
    ========================================================================== */
 @media (max-width: 380px) {
@@ -1026,5 +1528,16 @@ dialog::backdrop {
   .slot-time-input {
     padding: 5px 6px;
     font-size: 0.8rem;
+  }
+  .btn-reminder-trigger {
+    padding: 5px 8px;
+    font-size: 0.74rem;
+  }
+  .btn-player-chip span {
+    display: none;
+  }
+  .btn-player-chip {
+    padding: 6px;
+    border-radius: 50%;
   }
 }

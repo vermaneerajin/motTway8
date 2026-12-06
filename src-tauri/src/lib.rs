@@ -1,6 +1,10 @@
+mod favorites;
 mod quotes;
 mod reminders;
 
+use favorites::{
+    apply_toggle_favorite, load_favorites_from_disk, save_favorites_to_disk, FavoriteQuote,
+};
 use quotes::{get_all_moods, get_random_quote_for_mood, MoodInfo, QuoteItem};
 use reminders::{load_reminders_from_disk, save_reminders_to_disk, ReminderSlot};
 use tauri::AppHandle;
@@ -31,6 +35,27 @@ fn save_reminders(app: AppHandle, reminders: Vec<ReminderSlot>) -> Result<Vec<Re
     save_reminders_to_disk(&app, reminders)
 }
 
+#[tauri::command]
+fn get_favorites(app: AppHandle) -> Vec<FavoriteQuote> {
+    load_favorites_from_disk(&app)
+}
+
+#[tauri::command]
+fn save_favorites(app: AppHandle, favorites: Vec<FavoriteQuote>) -> Result<Vec<FavoriteQuote>, String> {
+    save_favorites_to_disk(&app, favorites)
+}
+
+#[tauri::command]
+fn toggle_favorite(
+    app: AppHandle,
+    quote: String,
+    author: String,
+) -> Result<Vec<FavoriteQuote>, String> {
+    let current = load_favorites_from_disk(&app);
+    let updated = apply_toggle_favorite(current, &quote, &author);
+    save_favorites_to_disk(&app, updated)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -39,7 +64,10 @@ pub fn run() {
             get_random_quote,
             get_total_quotes_count,
             get_reminders,
-            save_reminders
+            save_reminders,
+            get_favorites,
+            save_favorites,
+            toggle_favorite
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
