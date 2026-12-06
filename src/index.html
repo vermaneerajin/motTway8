@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#369369" />
+    <title>moTway8 - Mindful Motivation</title>
+    <link rel="icon" type="image/png" href="/assets/icon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/main.js" defer></script>
+  </head>
+
+  <body>
+    <!-- Ambient Calming Background Accents (Light theme only) -->
+    <div class="ambient-glow glow-1" aria-hidden="true"></div>
+    <div class="ambient-glow glow-2" aria-hidden="true"></div>
+    <div class="ambient-glow glow-3" aria-hidden="true"></div>
+
+    <div id="app" class="app-root">
+      
+      <!-- SCREEN 1: MOOD SELECTION (BUBBLES) -->
+      <section id="screen-moods" class="screen active" aria-label="Mood Selection">
+        <header class="app-header">
+          <div class="header-top-row">
+            <div class="brand-badge">
+              <img src="/assets/icon.png" alt="moTway8 Icon" class="brand-icon" />
+              <span class="brand-name">moTway8</span>
+            </div>
+
+            <button
+              id="btn-open-reminders"
+              type="button"
+              class="btn-reminder-trigger"
+              aria-label="Open daily mood reminder settings"
+            >
+              <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span>Reminders</span>
+              <span id="reminder-active-badge" class="reminder-count-pill">Off</span>
+            </button>
+          </div>
+
+          <h1 class="header-title">How does your heart feel right now?</h1>
+          <p class="header-subtitle">
+            Tap a mood bubble to discover grounding perspective & uplifting thoughts.
+          </p>
+          <div class="wisdom-pill">
+            <span class="pulse-dot"></span>
+            <span id="wisdom-count-text">2,050+ Timeless Reflections</span>
+          </div>
+        </header>
+
+        <!-- Dynamic Mood Bubbles Grid / Cloud -->
+        <main class="bubbles-wrapper">
+          <div id="bubbles-container" class="bubbles-grid" role="group" aria-label="Top 10 Global Moods">
+            <!-- Bubbles injected dynamically via JavaScript / Rust -->
+          </div>
+        </main>
+
+        <footer class="app-footer">
+          <p class="footer-note">A sanctuary for your thoughts • Pure light theme</p>
+        </footer>
+      </section>
+
+      <!-- SCREEN 2: MOTIVATION QUOTE REVEAL -->
+      <section id="screen-quote" class="screen" aria-label="Motivation Reflection" hidden>
+        <header class="quote-header">
+          <button id="btn-back" type="button" class="btn-icon-back" aria-label="Go back to mood bubbles">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span>Moods</span>
+          </button>
+
+          <div id="selected-mood-badge" class="mood-badge-pill">
+            <span id="badge-emoji" class="badge-emoji">🌿</span>
+            <span id="badge-title" class="badge-title">Overwhelmed</span>
+          </div>
+        </header>
+
+        <main class="quote-centerpiece">
+          <div class="zen-breath-ring" aria-hidden="true"></div>
+
+          <article class="quote-card" id="quote-card">
+            <div class="quote-card-glow" aria-hidden="true"></div>
+            
+            <div class="quote-mark" aria-hidden="true">“</div>
+            
+            <p id="quote-text" class="quote-text">
+              Loading your reflection...
+            </p>
+
+            <div class="author-row">
+              <span class="author-dash">—</span>
+              <span id="quote-author" class="quote-author">Philosopher</span>
+            </div>
+
+            <div class="quote-card-footer">
+              <span id="quote-mood-tag" class="mood-tag">Reflecting on Peace</span>
+            </div>
+          </article>
+        </main>
+
+        <footer class="quote-actions">
+          <button id="btn-new-quote" type="button" class="btn-primary" aria-label="Get another quote for this mood">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"/>
+            </svg>
+            <span>Another Spark</span>
+          </button>
+
+          <div class="secondary-actions">
+            <button id="btn-copy-quote" type="button" class="btn-secondary" aria-label="Copy quote to clipboard">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <span>Copy</span>
+            </button>
+
+            <button id="btn-change-mood" type="button" class="btn-secondary" aria-label="Change current mood">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M8 12h8"></path>
+                <path d="M12 8v8"></path>
+              </svg>
+              <span>Change Mood</span>
+            </button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- DAILY MOOD REMINDERS MODAL DIALOG -->
+      <dialog id="reminder-dialog" class="reminder-dialog" closedby="any" aria-labelledby="reminder-dialog-title">
+        <div class="dialog-sheet">
+          <header class="dialog-header">
+            <div>
+              <h1 id="reminder-dialog-title" class="dialog-title">Daily Mood Reminders</h1>
+              <p class="dialog-subtitle">
+                Schedule gentle notifications across your day to check in with your mood.
+              </p>
+            </div>
+            <form method="dialog">
+              <button type="submit" class="btn-dialog-close" aria-label="Close reminder settings">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </form>
+          </header>
+
+          <div id="reminder-slots-list" class="reminder-slots-list" role="group" aria-label="Daily reminder times">
+            <!-- Morning, Afternoon, Evening, Before Night + custom slots rendered dynamically -->
+          </div>
+
+          <button id="btn-add-reminder" type="button" class="btn-add-slot">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Add Custom Reminder Time</span>
+          </button>
+
+          <footer class="dialog-footer">
+            <button id="btn-test-reminder" type="button" class="btn-secondary">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span>Test Alert</span>
+            </button>
+            <button id="btn-save-reminders" type="button" class="btn-primary dialog-save-btn" autofocus>
+              <span>Save Reminders</span>
+            </button>
+          </footer>
+        </div>
+      </dialog>
+
+      <!-- Toast Feedback Popup -->
+      <div id="toast" class="toast" role="status" aria-live="polite">
+        <span id="toast-text">Quote copied to clipboard 🕊️</span>
+      </div>
+
+    </div>
+  </body>
+</html>
